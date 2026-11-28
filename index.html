@@ -41,8 +41,8 @@ label{display:flex;gap:8px;align-items:flex-start}
 fieldset{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
 legend{font-weight:500;margin-bottom:6px;padding:0}
 .inline{flex-direction:row;flex-wrap:wrap;gap:6px 18px}
-select,textarea{font:inherit;background:var(--wall);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px}
-textarea{width:100%}
+select,textarea,input[type=email]{font:inherit;background:var(--wall);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px}
+textarea,input[type=email]{width:100%}
 .scale{display:flex;gap:6px;flex-wrap:wrap}
 .scale label{border:1px solid var(--line);border-radius:4px;padding:6px 12px;align-items:center}
 
@@ -82,7 +82,7 @@ const CONFIG = {
   KEY_DOTS: [7,3,0],                 // 關鍵題：目標作品 7 點，其餘 3 點與 0 點
   FILLER_DOTS: [[2,2,2],[0,0,0]],    // 填充題：三幅點數相同，輪流使用
   // 題型順序（第 6 組為注意力檢核）
-  TRIALS: ["filler","key","key","filler","key","attention","key","filler","key","key","filler"],
+  TRIALS: ["filler","key","key","filler","key","key","key","filler","key","key","filler"],
   // 10 位正式題藝術家：每位受試者會隨機排列順序
   ARTISTS: [
     {name:"Alex Nizovsky",     works:["AN01","AN02","AN03"]},
@@ -94,9 +94,9 @@ const CONFIG = {
     {name:"Fred Dervin",       works:["FD01","FD02","FD03"]},
     {name:"John Jaster",       works:["JJ01","JJ02","JJ03"]},
     {name:"Suren Ter-Avakian", works:["STA01","STA02","STA03"]},
-    {name:"Tom Voyce",         works:["TV01","TV02","TV03"]}
+    {name:"Tom Voyce",         works:["TV01","TV02","TV03"]},
+    {name:"Pedro Roldan",      works:["PR01","PR02","PR03"]}
   ],
-  ATTENTION_ARTIST: {name:"Pedro Roldan", works:["PR01","PR02","PR03"]},
   PENDING_KEY: "artpref_pending_v1"
 };
 /* ================================================== */
@@ -109,7 +109,7 @@ const store={get(){try{return JSON.parse(localStorage.getItem(CONFIG.PENDING_KEY
 
 const imgSrc=c=>(window.IMG_DATA&&window.IMG_DATA[c])||`images/${c}.jpg`;
 /* 預先載入圖片，避免計時開始時圖還沒出現 */
-const allCodes=[...CONFIG.ARTISTS,CONFIG.ATTENTION_ARTIST].flatMap(a=>a.works);
+const allCodes=CONFIG.ARTISTS.flatMap(a=>a.works);
 function preload(){return Promise.all(allCodes.map(c=>new Promise(r=>{const i=new Image();i.onload=i.onerror=r;i.src=imgSrc(c)})))}
 const preloaded=preload();
 
@@ -141,7 +141,7 @@ async function flushPending(){
 function buildTrials(cond){
   const artists=shuffle(CONFIG.ARTISTS);let ai=0,f=0;
   return CONFIG.TRIALS.map((type,i)=>{
-    const artist=type==="attention"?CONFIG.ATTENTION_ARTIST:artists[ai++];
+    const artist=artists[ai++];
     const works=artist.works.map(code=>({code}));
     let dots=[0,0,0],target=null;
     if(type==="key"){target=Math.floor(Math.random()*3);const rest=shuffle(CONFIG.KEY_DOTS.slice(1));dots=[0,1,2].map(k=>k===target?CONFIG.KEY_DOTS[0]:rest.pop())}
@@ -159,7 +159,7 @@ function welcome(){
     <div class="eyebrow">課堂研究</div>
     <h1>藝術作品偏好調查</h1>
     <p>這是一項關於藝術作品偏好的研究。你將看到 11 組當代藝術作品，每組三件，請憑第一直覺選出最喜歡的一件。每組只有 ${CONFIG.SECONDS} 秒。</p>
-    <p class="muted">全程約 6 分鐘，不記錄姓名，資料僅供課堂報告使用。你可以隨時關閉頁面退出，未完成的作答不會被保存。建議在網路穩定的環境作答。</p>
+    <p class="muted">全程約 6 分鐘，作答資料不記錄姓名，僅供課堂報告使用。最後可自願留下 email 參加小獎品抽獎，email 會與作答資料分開存放。你可以隨時關閉頁面退出，未完成的作答不會被保存。建議在網路穩定的環境作答。</p>
     <fieldset><legend>年齡</legend>
       <select id="age"><option value="">請選擇</option><option>18–22</option><option>23–30</option><option>31–40</option><option>41–50</option><option>51 以上</option></select></fieldset>
     <fieldset class="inline"><legend>性別</legend>
@@ -184,7 +184,7 @@ function welcome(){
   app.querySelectorAll("input,select").forEach(e=>e.addEventListener("change",chk));
   document.getElementById("go").onclick=async e=>{
     e.target.disabled=true;e.target.textContent="準備中…";
-    const pid="V2"+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,5).toUpperCase();
+    const pid="V3"+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,5).toUpperCase();
     const [{condition,source}]=await Promise.all([getCondition(pid),preloaded]);
     P={pid,condition,assign_source:source,started:new Date().toISOString(),
        age:document.getElementById("age").value,gender:val("gender"),art_course:val("art"),gallery_visit:val("visit"),bought_art:val("buy"),
@@ -198,7 +198,7 @@ function instructions(){
   app.append($(`<div class="card"><h2>作答說明</h2>
     <p>本次展出作品皆為<b>限量版畫，每件限量 ${CONFIG.EDITION} 張</b>。每組會出現同一位藝術家的三件作品，請直接點選你最喜歡的那一件。</p>
     ${exp?`<div class="legend"><span></span>作品下方的紅點與數字，代表該作品已售出的張數，例如「已售 3／10」表示限量 10 張中已售出 3 張。</div>`:""}
-    <p>上方的進度條會倒數 ${CONFIG.SECONDS} 秒，時間到會自動進入下一組。其中一組會請你選指定位置的作品，請看清楚題目。</p>
+    <p>上方的進度條會倒數 ${CONFIG.SECONDS} 秒，時間到會自動進入下一組。</p>
     <button class="btn" id="go">我準備好了</button></div>`));
   document.getElementById("go").onclick=()=>runTrial(0);
 }
@@ -209,7 +209,7 @@ function runTrial(i){
 }
 function showTrial(i){
   const t=P.trials[i],exp=P.condition==="experimental";
-  const q=t.type==="attention"?"這一題請選「中間」那一件作品。":CONFIG.QUESTION;
+  const q=CONFIG.QUESTION;
   app.innerHTML="";
   const el=$(`<div class="card">
     <div class="trial-head"><div class="eyebrow">第 ${i+1} / ${P.trials.length} 組</div><div class="muted" id="sec">${CONFIG.SECONDS}</div></div>
@@ -237,7 +237,6 @@ function showTrial(i){
       display_order:t.works.map(x=>`${x.code}:${x.dots}`).join("|"),
       chosen_pos:pos===null?"":pos+1,chosen_code:w?w.code:"",chosen_dots:w?w.dots:"",
       target_code:t.target,chose_target:t.type==="key"?(w?(w.code===t.target?1:0):""):"",
-      attention_pass:t.type==="attention"?(pos===1?1:0):"",
       rt_ms:pos===null?"":Math.round(performance.now()-t0),timeout:pos===null?1:0});
     runTrial(i+1);
   }
@@ -254,15 +253,21 @@ function post(){
       <p class="muted">1 = 完全沒有影響，5 = 影響很大</p></fieldset>
     <fieldset><legend>你覺得這個研究想了解什麼？（可不填）</legend>
       <textarea id="m3" rows="2"></textarea></fieldset>
+    <fieldset><legend>留下 email 參加抽獎（可不填）</legend>
+      <input type="email" id="email" autocomplete="email" inputmode="email" placeholder="name@example.com">
+      <p class="muted">完成作答並留下 email 的人，可參加小獎品抽獎，我們也會用它確認完成名單。email 與你的作答資料分開存放，不會用來對照你的選擇，抽獎結束後即刪除。</p>
+      <p class="muted" id="email-msg" style="color:var(--warn)" hidden>email 格式看起來不正確，請再確認一次。</p></fieldset>
     <button class="btn" id="go" disabled>送出</button></div>`);
   app.append(el);
-  const chk=()=>{document.getElementById("go").disabled=!(document.querySelector("[name=m1]:checked")&&document.querySelector("[name=m2]:checked"))};
-  el.querySelectorAll("input").forEach(e=>e.addEventListener("change",chk));
+  const emailOk=()=>{const v=document.getElementById("email").value.trim();return !v||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)};
+  const chk=()=>{const ok=emailOk();document.getElementById("email-msg").hidden=ok;document.getElementById("go").disabled=!(ok&&document.querySelector("[name=m1]:checked")&&document.querySelector("[name=m2]:checked"))};
+  el.querySelectorAll("input").forEach(e=>{e.addEventListener("change",chk);e.addEventListener("input",chk)});
   document.getElementById("go").onclick=async e=>{
     e.target.disabled=true;e.target.textContent="送出中…";
     P.manip_noticed=document.querySelector("[name=m1]:checked").value;
     P.manip_influence=document.querySelector("[name=m2]:checked").value;
     P.guess=document.getElementById("m3").value.trim();
+    P.email=document.getElementById("email").value.trim();
     P.finished=new Date().toISOString();
     const rec={...P};delete rec.trials;
     let ok=await send(rec);
@@ -272,7 +277,7 @@ function post(){
   };
 }
 function debrief(ok){
-  const names=CONFIG.ARTISTS.concat(CONFIG.ATTENTION_ARTIST).map(a=>a.name).sort();
+  const names=CONFIG.ARTISTS.map(a=>a.name).sort();
   app.innerHTML="";
   app.append($(`<div class="card"><h2>謝謝你的參與</h2>
     <p>這是一項關於<b>藝術市場中社會認同</b>的研究。參加者被隨機分成兩組：一組看到的作品下方有紅點與銷售數字，另一組沒有。</p>
