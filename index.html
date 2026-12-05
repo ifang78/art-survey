@@ -57,14 +57,15 @@ textarea,input[type=email]{width:100%}
 .mat img{max-width:100%;max-height:100%;object-fit:contain;display:block}
 .label{font-size:.78rem;line-height:1.45;color:var(--muted)}
 .label b{font-family:var(--serif);color:var(--ink);font-weight:500;font-size:.88rem}
-.dots{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:12px}
-.sold{font-size:.8rem;font-weight:700;color:var(--dot);font-variant-numeric:tabular-nums;margin-left:4px;white-space:nowrap}
-.dots span{width:12px;height:12px;border-radius:50%;background:var(--dot)}
-.legend{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted)}
-.legend span{width:12px;height:12px;border-radius:50%;background:var(--dot);flex:none}
+.pct{display:flex;flex-direction:column;gap:4px}
+.pct-num{font-size:.78rem;color:var(--muted);line-height:1.3}
+.pct-num b{font-size:1.15rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.pct-bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.pct-bar i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.legend{font-size:.85rem;color:var(--muted)}
 .fix{font-size:2.4rem;text-align:center;padding:80px 0;color:var(--muted)}
 .credits{font-size:.85rem;color:var(--muted);columns:2;column-gap:24px;padding-left:1.2em;margin:0}
-@media (max-width:480px){.credits{columns:1}.dots{gap:3px}.dots span{width:9px;height:9px}}
+@media (max-width:480px){.credits{columns:1}}
 @media (prefers-reduced-motion:reduce){.frame{transition:none}}
 </style>
 
@@ -75,14 +76,13 @@ textarea,input[type=email]{width:100%}
 const CONFIG = {
   // 部署 Google Apps Script 後，把網址貼在這裡（結尾是 /exec）
   APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbxtb4mqxGTx7nZ89mRFyCeHs4nJfky8jt6xjlYhftF5fLAl31eueDEMCJsmEVq_jOFl/exec",
-  SECONDS: 20,
+  SECONDS: 23,
   FIX_MS: 800,
   QUESTION: "請憑直覺，選出你最喜歡的一幅作品。",
-  EDITION: 10,                       // 每件作品限量張數
-  KEY_DOTS: [7,3,0],                 // 關鍵題：目標作品 7 點，其餘 3 點與 0 點
-  FILLER_DOTS: [[2,2,2],[0,0,0]],    // 填充題：三幅點數相同，輪流使用
+  KEY_TARGET: [65,73],               // 關鍵題：目標作品的選擇比例範圍（%）
+  FILLER_RANGE: [30,37],             // 填充題：三件作品的比例範圍（%）
   // 題型順序（第 6 組為注意力檢核）
-  TRIALS: ["filler","key","key","filler","key","key","key","filler","key","key","filler"],
+  TRIALS: ["filler","key","key","key","filler","key","key","key","filler","key","key"],
   // 10 位正式題藝術家：每位受試者會隨機排列順序
   ARTISTS: [
     {name:"Alex Nizovsky",     works:["AN01","AN02","AN03"]},
@@ -103,6 +103,8 @@ const CONFIG = {
 
 const app=document.getElementById("app");
 const $=h=>{const t=document.createElement("template");t.innerHTML=h.trim();return t.content.firstElementChild};
+const randInt=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+function fillerPcts(){const[lo,hi]=CONFIG.FILLER_RANGE;for(;;){const a=randInt(lo,hi),b=randInt(lo,hi),c=100-a-b;if(c>=lo&&c<=hi)return shuffle([a,b,c])}}
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const store={get(){try{return JSON.parse(localStorage.getItem(CONFIG.PENDING_KEY)||"[]")}catch(e){return[]}},
              set(v){try{localStorage.setItem(CONFIG.PENDING_KEY,JSON.stringify(v))}catch(e){}}};
@@ -144,8 +146,8 @@ function buildTrials(cond){
     const artist=artists[ai++];
     const works=artist.works.map(code=>({code}));
     let dots=[0,0,0],target=null;
-    if(type==="key"){target=Math.floor(Math.random()*3);const rest=shuffle(CONFIG.KEY_DOTS.slice(1));dots=[0,1,2].map(k=>k===target?CONFIG.KEY_DOTS[0]:rest.pop())}
-    if(type==="filler")dots=CONFIG.FILLER_DOTS[f++%CONFIG.FILLER_DOTS.length].slice();
+    if(type==="key"){target=Math.floor(Math.random()*3);const t=randInt(...CONFIG.KEY_TARGET),r=100-t,second=randInt(Math.ceil(r*0.55),Math.floor(r*0.75)),rest=shuffle([second,r-second]);dots=[0,1,2].map(k=>k===target?t:rest.pop())}
+    if(type==="filler")dots=fillerPcts();
     works.forEach((w,k)=>w.dots=cond==="experimental"?dots[k]:0);
     return {trial:i+1,type,artist:artist.name,works:shuffle(works),target:target===null?"":works[target].code};
   });
@@ -159,7 +161,7 @@ function welcome(){
     <div class="eyebrow">課堂研究</div>
     <h1>藝術作品偏好調查</h1>
     <p>這是一項關於藝術作品偏好的研究。你將看到 11 組當代藝術作品，每組三件，請憑第一直覺選出最喜歡的一件。每組只有 ${CONFIG.SECONDS} 秒。</p>
-    <p class="muted">全程約 6 分鐘，作答資料不記錄姓名，僅供課堂報告使用。最後可自願留下 email 參加小獎品抽獎，email 會與作答資料分開存放。你可以隨時關閉頁面退出，未完成的作答不會被保存。建議在網路穩定的環境作答。</p>
+    <p class="muted">全程約 7 分鐘，作答資料不記錄姓名，僅供課堂報告使用。最後可自願留下 email 參加小獎品抽獎，email 會與作答資料分開存放。你可以隨時關閉頁面退出，未完成的作答不會被保存。建議在網路穩定的環境作答。</p>
     <fieldset><legend>年齡</legend>
       <select id="age"><option value="">請選擇</option><option>18–22</option><option>23–30</option><option>31–40</option><option>41–50</option><option>51 以上</option></select></fieldset>
     <fieldset class="inline"><legend>性別</legend>
@@ -184,7 +186,7 @@ function welcome(){
   app.querySelectorAll("input,select").forEach(e=>e.addEventListener("change",chk));
   document.getElementById("go").onclick=async e=>{
     e.target.disabled=true;e.target.textContent="準備中…";
-    const pid="V3"+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,5).toUpperCase();
+    const pid="V4"+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,5).toUpperCase();
     const [{condition,source}]=await Promise.all([getCondition(pid),preloaded]);
     P={pid,condition,assign_source:source,started:new Date().toISOString(),
        age:document.getElementById("age").value,gender:val("gender"),art_course:val("art"),gallery_visit:val("visit"),bought_art:val("buy"),
@@ -196,8 +198,8 @@ function instructions(){
   app.innerHTML="";
   const exp=P.condition==="experimental";
   app.append($(`<div class="card"><h2>作答說明</h2>
-    <p>本次展出作品皆為<b>限量版畫，每件限量 ${CONFIG.EDITION} 張</b>。每組會出現同一位藝術家的三件作品，請直接點選你最喜歡的那一件。</p>
-    ${exp?`<div class="legend"><span></span>作品下方的紅點與數字，代表該作品已售出的張數，例如「已售 3／10」表示限量 10 張中已售出 3 張。</div>`:""}
+    <p>每組會出現同一位藝術家的三件作品，請直接點選你最喜歡的那一件。</p>
+    ${exp?`<p>每件作品下方會顯示<b>先前參與者選擇這件作品的比例</b>，例如「先前參與者 45% 選擇」。</p>`:""}
     <p>上方的進度條會倒數 ${CONFIG.SECONDS} 秒，時間到會自動進入下一組。</p>
     <button class="btn" id="go">我準備好了</button></div>`));
   document.getElementById("go").onclick=()=>runTrial(0);
@@ -216,13 +218,13 @@ function showTrial(i){
     <div class="timer"><i id="bar"></i></div>
     <p><b>${q}</b></p>
     <div class="works"></div>
-    ${exp?`<div class="legend"><span></span>紅點與數字＝已售出張數（限量 ${CONFIG.EDITION} 張）</div>`:""}
+    ${exp?`<div class="legend">百分比＝先前參與者選擇這件作品的比例</div>`:""}
   </div>`);
   const box=el.querySelector(".works");
   t.works.forEach((w,pos)=>{
     const b=$(`<button class="work" aria-label="選擇第 ${pos+1} 件作品"><div class="frame"><div class="mat"><img src="${imgSrc(w.code)}" alt="作品 ${"ABC"[pos]}"></div></div>
-      <div class="label"><b>作品 ${"ABC"[pos]}</b><br>限量版畫 · ${CONFIG.EDITION} 版</div>
-      ${exp?`<div class="dots">${"<span></span>".repeat(w.dots)}<b class="sold">已售 ${w.dots}／${CONFIG.EDITION}</b></div>`:""}</button>`);
+      <div class="label"><b>作品 ${"ABC"[pos]}</b></div>
+      ${exp?`<div class="pct"><div class="pct-num">先前參與者 <b>${w.dots}%</b> 選擇</div><div class="pct-bar"><i style="width:${w.dots}%"></i></div></div>`:""}</button>`);
     b.onclick=()=>finish(pos);box.append(b);
   });
   app.append(el);
@@ -244,11 +246,11 @@ function showTrial(i){
 function post(){
   app.innerHTML="";
   const el=$(`<div class="card"><h2>最後幾個問題</h2>
-    <fieldset><legend>作答時，你有注意到作品下方的紅點與銷售數字嗎？</legend>
+    <fieldset><legend>作答時，你有注意到作品下方的選擇比例嗎？</legend>
       <label><input type="radio" name="m1" value="有注意到" id="m1-y">有注意到</label>
       <label><input type="radio" name="m1" value="沒有注意到" id="m1-n">沒有注意到</label>
-      <label><input type="radio" name="m1" value="作品下方沒有紅點" id="m1-x">作品下方沒有紅點或數字</label></fieldset>
-    <fieldset><legend>你覺得「其他人的購買情況」影響你選擇的程度？</legend>
+      <label><input type="radio" name="m1" value="作品下方沒有比例" id="m1-x">作品下方沒有顯示比例</label></fieldset>
+    <fieldset><legend>你覺得「其他參與者的選擇」影響你選擇的程度？</legend>
       <div class="scale">${[1,2,3,4,5].map(v=>`<label><input type="radio" name="m2" value="${v}" id="m2-${v}">${v}</label>`).join("")}</div>
       <p class="muted">1 = 完全沒有影響，5 = 影響很大</p></fieldset>
     <fieldset><legend>你覺得這個研究想了解什麼？（可不填）</legend>
@@ -280,8 +282,8 @@ function debrief(ok){
   const names=CONFIG.ARTISTS.map(a=>a.name).sort();
   app.innerHTML="";
   app.append($(`<div class="card"><h2>謝謝你的參與</h2>
-    <p>這是一項關於<b>藝術市場中社會認同</b>的研究。參加者被隨機分成兩組：一組看到的作品下方有紅點與銷售數字，另一組沒有。</p>
-    <p><b>紅點與銷售數字都是研究者虛構安排的</b>，並不是這些藝術家作品真實的銷售情況，也和作品的好壞無關。我們想了解：別人的購買行為，會不會在不知不覺中影響我們對作品的喜好。不論你怎麼選，都沒有對錯。</p>
+    <p>這是一項關於<b>從眾與藝術偏好</b>的研究。參加者被隨機分成兩組：一組看到的作品下方有「先前參與者的選擇比例」，另一組沒有。</p>
+    <p><b>這些比例都是研究者安排的</b>，不是真實的選擇結果，也和作品的好壞無關。我們想了解：別人的選擇，會不會影響我們對作品的喜好。不論你怎麼選，都沒有對錯。</p>
     <p>為了讓研究結果準確，<b>請不要把研究目的告訴還沒參加的人</b>。</p>
     ${ok?"":`<p style="color:var(--warn)">資料暫時沒有送出成功，已先存在這支手機上，下次打開這個網頁時會自動補送。也可以把下方編號告訴研究人員。</p>`}
     <p class="muted">作答編號：${P.pid}</p>
